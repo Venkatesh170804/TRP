@@ -1,0 +1,116 @@
+// Prisma Schema for TRP Marketplace
+// Database: PostgreSQL
+// Run: npx prisma generate && npx prisma db push
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  farmer
+  ricemiller
+  driver
+  admin
+  superadmin
+}
+
+enum UserStatus {
+  unverified
+  pending_kyc
+  pending_doc
+  verified
+  rejected
+  suspended
+}
+
+enum KYCStatus {
+  pending
+  approved
+  rejected
+}
+
+enum DocType {
+  aadhaar
+  pan
+  license
+  company_doc
+  insurance
+  other
+}
+
+model User {
+  id            String    @id @default(cuid())
+  role           UserRole
+  name           String
+  email          String?    @unique
+  phone          String    @unique
+  passwordHash   String?   @map("password_hash")
+  status         UserStatus @default(unverified)
+  meta           Json?     // Role-specific metadata (farm location, vehicle details, etc.)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  kycDocs        KYCDoc[]
+  sessions       Session[]
+
+  @@index([phone])
+  @@index([email])
+  @@index([role])
+  @@index([status])
+  @@map("users")
+}
+
+model KYCDoc {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  docType     DocType   @map("doc_type")
+  fileUrl     String    @map("file_url")
+  status      KYCStatus @default(pending)
+  notes       String?
+  uploadedAt  DateTime  @default(now()) @map("uploaded_at")
+  verifiedAt  DateTime? @map("verified_at")
+  verifiedBy  String?   @map("verified_by") // Admin user ID
+
+  // Relations
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("kyc_docs")
+}
+
+model Session {
+  id                String   @id @default(cuid())
+  userId            String   @map("user_id")
+  refreshTokenHash  String   @map("refresh_token_hash")
+  userAgent         String?  @map("user_agent")
+  ip                String?
+  revoked           Boolean  @default(false)
+  expiresAt         DateTime @map("expires_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([refreshTokenHash])
+  @@map("sessions")
+}
+
+model OTPCode {
+  phone       String   @id
+  codeHash    String   @map("code_hash")
+  expiresAt   DateTime @map("expires_at")
+  attempts    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([phone])
+  @@map("otp_codes")
+}
+
